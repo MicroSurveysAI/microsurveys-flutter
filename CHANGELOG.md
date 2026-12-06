@@ -3,6 +3,10 @@
 Release notes for each version are also on the
 [GitHub releases page](https://github.com/MicroSurveysAI/microsurveys-flutter/releases).
 
+## 0.1.1
+
+- Flutter package links to its docs page
+
 ## 0.1.0
 
 - First release: in-app micro-surveys for Flutter apps on iOS and Android, in pure Dart.
