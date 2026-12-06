@@ -19,7 +19,7 @@ or in `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  microsurveysai: ^0.1.1
+  microsurveysai: ^0.1.2
 ```
 
 ## Quick start

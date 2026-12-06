@@ -3,6 +3,10 @@
 Release notes for each version are also on the
 [GitHub releases page](https://github.com/MicroSurveysAI/microsurveys-flutter/releases).
 
+## 0.1.2
+
+- Flutter open-text keyboard opens on Android when a survey shows at launch, and on tap after Back
+
 ## 0.1.1
 
 - Flutter package links to its docs page

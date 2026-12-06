@@ -2,15 +2,18 @@
 // Cupertino. iOS gets the system copy/paste menu; elsewhere a small menu of our own. Selection
 // handles are simple dots in the accent color.
 
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'survey_theme.dart';
 
 /// The survey's open-text field.
-class SurveyTextField extends StatelessWidget {
+class SurveyTextField extends StatefulWidget {
   /// Creates a field.
   const SurveyTextField({
     super.key,
@@ -49,55 +52,160 @@ class SurveyTextField extends StatelessWidget {
   final double minHeight;
 
   @override
+  State<SurveyTextField> createState() => _SurveyTextFieldState();
+}
+
+class _SurveyTextFieldState extends State<SurveyTextField> implements TextSelectionGestureDetectorBuilderDelegate {
+  final _editable = GlobalKey<EditableTextState>();
+
+  // Flutter's standard text gestures (tap to place the cursor, double tap and long press to select),
+  // the ones TextField uses, plus asking for the keyboard on every tap. A bare EditableText only
+  // moves the cursor on tap, so a field whose keyboard was closed with Back couldn't get it back.
+  late final _gestures = _FieldGestures(this);
+
+  @override
+  GlobalKey<EditableTextState> get editableTextKey => _editable;
+
+  @override
+  bool get forcePressEnabled => false;
+
+  @override
+  bool get selectionEnabled => true;
+
+  /// Whether the keyboard has been on screen since the field got focus.
+  bool _keyboardShown = false;
+
+  /// Pending check that the keyboard came up after the field took focus (Android only).
+  Timer? _keyboardCheck;
+  int _keyboardRetries = 0;
+
+  // On Android, a field focused before the app's window has focus (a survey opened on the app's
+  // first frame) opens its input connection too early: Android hides the keyboard when the window
+  // gets focus, and ignores every later request on that connection, taps included ("view is not
+  // served"). Flutter reports no window-focus change, so check shortly after the field takes focus
+  // and, if the keyboard never came up, close and reopen the connection, which Android accepts.
+  static const _checkAfter = Duration(milliseconds: 600);
+  static const _maxRetries = 4;
+
+  bool get _isAndroid => defaultTargetPlatform == TargetPlatform.android;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.focusNode.addListener(_onFocusChange);
+    if (widget.autofocus) _scheduleKeyboardCheck();
+  }
+
+  @override
+  void didUpdateWidget(SurveyTextField old) {
+    super.didUpdateWidget(old);
+    if (old.focusNode != widget.focusNode) {
+      old.focusNode.removeListener(_onFocusChange);
+      widget.focusNode.addListener(_onFocusChange);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.viewInsetsOf(context).bottom > 0) {
+      _keyboardShown = true;
+      _keyboardCheck?.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _keyboardCheck?.cancel();
+    widget.focusNode.removeListener(_onFocusChange);
+    super.dispose();
+  }
+
+  void _onFocusChange() {
+    if (!widget.focusNode.hasFocus) _keyboardShown = false;
+  }
+
+  void _scheduleKeyboardCheck() {
+    if (!_isAndroid) return;
+    _keyboardCheck?.cancel();
+    _keyboardCheck = Timer(_checkAfter, () {
+      if (!mounted || !widget.focusNode.hasFocus || _keyboardShown) return;
+      if (_keyboardRetries >= _maxRetries) return;
+      _keyboardRetries++;
+      _reopenKeyboard();
+    });
+  }
+
+  /// Closes and reopens the input connection, so the keyboard request starts afresh.
+  void _reopenKeyboard() {
+    widget.focusNode.unfocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      widget.focusNode.requestFocus();
+      _scheduleKeyboardCheck();
+    });
+  }
+
+  void _onTap() {
+    final focused = widget.focusNode.hasFocus;
+    if (focused && !_keyboardShown && _isAndroid) {
+      _keyboardRetries = 0;
+      _reopenKeyboard();
+    } else {
+      _editable.currentState?.requestKeyboard();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final style = TextStyle(
       fontWeight: FontWeight.w400,
-      fontSize: 16 * theme.textScale,
+      fontSize: 16 * widget.theme.textScale,
       height: 1.3,
-      color: theme.text,
-      fontFamily: theme.fontFamily,
+      color: widget.theme.text,
+      fontFamily: widget.theme.fontFamily,
       decoration: TextDecoration.none,
     );
-    return GestureDetector(
+    return _gestures.buildGestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: focusNode.requestFocus,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
-        constraints: BoxConstraints(minHeight: minHeight),
+        constraints: BoxConstraints(minHeight: widget.minHeight),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: theme.surface,
-          borderRadius: BorderRadius.circular(theme.controlRadius),
-          border: Border.all(color: focusNode.hasFocus ? theme.accent : theme.border),
+          color: widget.theme.surface,
+          borderRadius: BorderRadius.circular(widget.theme.controlRadius),
+          border: Border.all(color: widget.focusNode.hasFocus ? widget.theme.accent : widget.theme.border),
         ),
         child: Stack(
           children: [
-            if (controller.text.isEmpty && (placeholder?.isNotEmpty ?? false))
+            if (widget.controller.text.isEmpty && (widget.placeholder?.isNotEmpty ?? false))
               IgnorePointer(
-                child: Text(placeholder!, style: style.copyWith(color: theme.secondaryText)),
+                child: Text(widget.placeholder!, style: style.copyWith(color: widget.theme.secondaryText)),
               ),
             Semantics(
-              label: placeholder,
+              label: widget.placeholder,
               textField: true,
               child: EditableText(
-                controller: controller,
-                focusNode: focusNode,
-                autofocus: autofocus,
+                key: _editable,
+                controller: widget.controller,
+                focusNode: widget.focusNode,
+                autofocus: widget.autofocus,
                 style: style,
-                cursorColor: theme.accent,
-                backgroundCursorColor: theme.secondaryText,
-                selectionColor: theme.accent.withValues(alpha: 0.25),
-                selectionControls: _DotHandles(theme.accent),
+                cursorColor: widget.theme.accent,
+                backgroundCursorColor: widget.theme.secondaryText,
+                selectionColor: widget.theme.accent.withValues(alpha: 0.25),
+                selectionControls: _DotHandles(widget.theme.accent),
                 contextMenuBuilder: _contextMenu,
                 keyboardType: TextInputType.multiline,
                 textInputAction: TextInputAction.newline,
                 textCapitalization: TextCapitalization.sentences,
-                keyboardAppearance: theme.dark ? Brightness.dark : Brightness.light,
+                keyboardAppearance: widget.theme.dark ? Brightness.dark : Brightness.light,
                 maxLines: null,
                 minLines: 3,
-                inputFormatters: [if (maxLength != null) LengthLimitingTextInputFormatter(maxLength)],
-                onChanged: onChanged,
-                rendererIgnoresPointer: false,
+                inputFormatters: [if (widget.maxLength != null) LengthLimitingTextInputFormatter(widget.maxLength)],
+                onChanged: widget.onChanged,
+                rendererIgnoresPointer: true,
                 enableInteractiveSelection: true,
               ),
             ),
@@ -109,7 +217,19 @@ class SurveyTextField extends StatelessWidget {
 
   Widget _contextMenu(BuildContext context, EditableTextState state) {
     if (SystemContextMenu.isSupported(context)) return SystemContextMenu.editableText(editableTextState: state);
-    return _MiniToolbar(anchors: state.contextMenuAnchors, items: state.contextMenuButtonItems, theme: theme);
+    return _MiniToolbar(anchors: state.contextMenuAnchors, items: state.contextMenuButtonItems, theme: widget.theme);
+  }
+}
+
+class _FieldGestures extends TextSelectionGestureDetectorBuilder {
+  _FieldGestures(this._field) : super(delegate: _field);
+
+  final _SurveyTextFieldState _field;
+
+  @override
+  void onSingleTapUp(TapDragUpDetails details) {
+    super.onSingleTapUp(details);
+    _field._onTap();
   }
 }
 
