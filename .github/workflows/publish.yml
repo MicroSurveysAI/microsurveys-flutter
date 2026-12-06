@@ -1,0 +1,55 @@
+name: Publish to pub.dev
+
+# Publishes the package to pub.dev when a version tag (v1.2.3) is pushed. pub.dev trusts this
+# repository and tag pattern through GitHub's OIDC token, so no pub.dev secret is stored here.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # for the pub.dev OIDC token
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check the tag and pub.dev
+        id: check
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          PUBSPEC=$(sed -nE 's/^version: *([^ ]+).*/\1/p' pubspec.yaml)
+          if [ "$PUBSPEC" != "$VERSION" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} doesn't match pubspec.yaml version ${PUBSPEC}."
+            exit 1
+          fi
+          STATUS=$(curl -s -o package.json -w '%{http_code}' https://pub.dev/api/packages/microsurveysai)
+          if [ "$STATUS" = "404" ]; then
+            # pub.dev only lets a package publish from GitHub Actions once it exists, so the first
+            # version is published by hand.
+            echo "::notice::microsurveysai isn't on pub.dev yet; publish ${VERSION} by hand."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          elif jq -e --arg v "$VERSION" '.versions[] | select(.version == $v)' package.json > /dev/null; then
+            echo "::notice::${VERSION} is already on pub.dev."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+          rm -f package.json
+
+      # Sets up the OIDC credential for pub.dev; Flutter's own Dart then uses it.
+      - uses: dart-lang/setup-dart@v1
+        if: steps.check.outputs.publish == 'true'
+
+      - uses: subosito/flutter-action@v2
+        if: steps.check.outputs.publish == 'true'
+        with:
+          channel: stable
+
+      # Tested before the tag was pushed; this only publishes.
+      - name: Publish
+        if: steps.check.outputs.publish == 'true'
+        run: |
+          flutter pub get
+          dart pub publish --force

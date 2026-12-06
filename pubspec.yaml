@@ -1,0 +1,34 @@
+name: microsurveysai
+description: >-
+  In-app micro-surveys for Flutter apps on iOS and Android. Trigger one quick question from an
+  event your app tracks, drawn in your app's look, with answers sorted into themes by AI.
+version: 0.1.0
+homepage: https://microsurveys.ai
+repository: https://github.com/MicroSurveysAI/microsurveys-flutter
+documentation: https://docs.microsurveys.ai
+topics:
+  - survey
+  - feedback
+  - nps
+  - analytics
+
+platforms:
+  android:
+  ios:
+
+environment:
+  sdk: ">=3.8.0 <4.0.0"
+  flutter: ">=3.32.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Wide ranges so host apps resolve whatever version they already use.
+  package_info_plus: '>=8.0.0 <11.0.0'
+  shared_preferences: '>=2.3.0 <3.0.0'
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  fake_async: ^1.3.3
