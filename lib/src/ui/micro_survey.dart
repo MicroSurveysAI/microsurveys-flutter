@@ -10,6 +10,7 @@ import '../runtime/client.dart';
 import '../runtime/platform_info.dart';
 import 'chrome.dart';
 import 'survey_card.dart';
+import 'survey_language.dart';
 import 'survey_theme.dart';
 
 /// A survey from the dashboard, shown inline. Takes no space until the survey is in the cached
@@ -120,7 +121,8 @@ class _MicroSurveyState extends State<MicroSurvey> {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(theme.cornerRadius),
         child: SurveyCard(
-          survey: survey,
+          survey: _showing?.localized.survey ?? survey,
+          labels: _showing?.localized.labels ?? SurveyLabels.english,
           theme: theme,
           chrome: SurveyChrome.current(iosMajorVersion: iosMajorVersion()),
           variant: CardVariant.inline,

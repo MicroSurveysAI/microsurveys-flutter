@@ -11,6 +11,7 @@ import '../runtime/client.dart';
 import '../runtime/thanks.dart';
 import 'chrome.dart';
 import 'questions.dart';
+import 'survey_language.dart';
 import 'survey_theme.dart';
 
 /// How the card is framed.
@@ -37,10 +38,14 @@ class SurveyCard extends StatefulWidget {
     required this.onResult,
     required this.onClose,
     this.bottomInset = 0,
+    this.labels = SurveyLabels.english,
   });
 
-  /// The survey.
+  /// The survey (already in the language it's shown in).
   final Survey survey;
+
+  /// The card's own words (buttons, screen-reader labels, the default thank-you) and direction.
+  final SurveyLabels labels;
 
   /// The look.
   final SurveyTheme theme;
@@ -128,7 +133,7 @@ class SurveyCardState extends State<SurveyCard> {
       FocusManager.instance.primaryFocus?.unfocus();
       setState(() => _done = true);
       // Doubled for screen readers, so the message can be read out.
-      final duration = thanksDuration(widget.survey.successMessage, widget.survey.successPace);
+      final duration = thanksDuration(widget.survey.successMessage, widget.survey.successPace, widget.labels.thanks);
       final screenReader = MediaQuery.maybeAccessibleNavigationOf(context) ?? false;
       _thanksTimer = Timer(screenReader ? duration * 2 : duration, _closeThanks);
     }
@@ -146,7 +151,7 @@ class SurveyCardState extends State<SurveyCard> {
     // A clean base text style: outside Material, an app's fallback style (heavy, monospaced, with a
     // debug underline) would otherwise leak into anything that doesn't set every property.
     final theme = widget.theme;
-    return DefaultTextStyle(
+    final card = DefaultTextStyle(
       style: TextStyle(
         inherit: false,
         fontSize: 16 * theme.textScale,
@@ -157,6 +162,14 @@ class SurveyCardState extends State<SurveyCard> {
         height: 1.25,
       ),
       child: _build(context),
+    );
+    // A survey in a known language sets its direction: right to left for Arabic and Hebrew, left to
+    // right otherwise, whatever the app's (an English survey in an Arabic app stays left to right).
+    // Its language unknown, the card keeps the app's direction.
+    if (!widget.labels.forcesDirection) return card;
+    return Directionality(
+      textDirection: widget.labels.isRightToLeft ? TextDirection.rtl : TextDirection.ltr,
+      child: card,
     );
   }
 
@@ -191,7 +204,7 @@ class SurveyCardState extends State<SurveyCard> {
           Padding(
             padding: EdgeInsets.only(top: topInset, left: pad, right: pad),
             child: Text(
-              '${_index + 1} of ${_questions.length}',
+              widget.labels.progress(_index + 1, _questions.length),
               style: surveyFont(theme, 13, color: theme.secondaryText),
             ),
           ),
@@ -205,7 +218,10 @@ class SurveyCardState extends State<SurveyCard> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Padding(
-                    padding: EdgeInsets.only(right: _dismissible ? 48 : 0),
+                    // Room for the close button, on the side it sits.
+                    padding: widget.labels.isRightToLeft
+                        ? EdgeInsets.only(left: _dismissible ? 48 : 0)
+                        : EdgeInsets.only(right: _dismissible ? 48 : 0),
                     child: Semantics(
                       header: true,
                       child: Text(
@@ -219,6 +235,7 @@ class SurveyCardState extends State<SurveyCard> {
                   QuestionInput(
                     question: question,
                     theme: theme,
+                    labels: widget.labels,
                     value: _current,
                     autofocus: widget.variant != CardVariant.inline,
                     onChanged: (v) => setState(() => _current = v),
@@ -238,7 +255,7 @@ class SurveyCardState extends State<SurveyCard> {
           child: SurveyControl(
             onTap: _advance,
             enabled: valid,
-            label: isLast ? 'Submit' : 'Next',
+            label: isLast ? widget.labels.submit : widget.labels.next,
             height: theme.controlHeight,
             radius: clampRadius(theme.controlRadius, double.infinity, theme.controlHeight),
             fill: theme.accent,
@@ -247,7 +264,7 @@ class SurveyCardState extends State<SurveyCard> {
             child: MediaQuery.withClampedTextScaling(
               maxScaleFactor: maxControlTextScale,
               child: Text(
-                isLast ? 'Submit' : 'Next',
+                isLast ? widget.labels.submit : widget.labels.next,
                 style: surveyFont(theme, 16, weight: FontWeight.w600, color: theme.accentText),
               ),
             ),
@@ -264,10 +281,17 @@ class SurveyCardState extends State<SurveyCard> {
           content,
           if (_dismissible)
             Positioned(
-              // iOS pins the 44pt button `pad` from the corner; Android sits a little tighter.
+              // iOS pins the 44pt button `pad` from the corner; Android sits a little tighter. It
+              // moves to the left corner when the card is right to left (Arabic, Hebrew).
               top: ios ? pad - 4 : (widget.variant == CardVariant.sheet ? pad + 4 : pad - 6),
-              right: ios ? pad - 4 : pad - 6,
-              child: SurveyCloseButton(theme: theme, chrome: widget.chrome, onPressed: dismiss),
+              left: widget.labels.isRightToLeft ? (ios ? pad - 4 : pad - 6) : null,
+              right: widget.labels.isRightToLeft ? null : (ios ? pad - 4 : pad - 6),
+              child: SurveyCloseButton(
+                theme: theme,
+                chrome: widget.chrome,
+                label: widget.labels.close,
+                onPressed: dismiss,
+              ),
             ),
         ],
       ),
@@ -278,7 +302,8 @@ class SurveyCardState extends State<SurveyCard> {
     // Keep the card's height so the sheet doesn't jump; a tap closes it at once.
     return Semantics(
       liveRegion: true,
-      hint: 'Closes the survey',
+      // No spoken hint: it would be English in every language (iOS and Android have none either).
+      button: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: _closeThanks,
@@ -301,7 +326,7 @@ class SurveyCardState extends State<SurveyCard> {
                     ),
                     SizedBox(height: theme.spacing),
                     Text(
-                      thanksMessage(widget.survey.successMessage),
+                      thanksMessage(widget.survey.successMessage, defaultMessage: widget.labels.thanks),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: theme.titleSize,

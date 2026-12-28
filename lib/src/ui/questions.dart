@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../engine/models.dart';
+import 'survey_language.dart';
 import 'survey_theme.dart';
 import 'text_field.dart';
 
@@ -21,7 +22,11 @@ class QuestionInput extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.autofocus = false,
+    this.labels = SurveyLabels.english,
   });
+
+  /// The card's own words, for screen-reader labels, and its direction.
+  final SurveyLabels labels;
 
   /// The question.
   final Question question;
@@ -48,12 +53,14 @@ class QuestionInput extends StatelessWidget {
         minLabel: minLabel,
         maxLabel: maxLabel,
         theme: theme,
+        rtl: labels.isRightToLeft,
         value: picked is num ? picked : null,
         onPick: (n) => onChanged({'value': n}),
       ),
       StarsConfig(:final count) => _StarsInput(
         count: count,
         theme: theme,
+        labels: labels,
         value: picked is num ? picked : null,
         onPick: (n) => onChanged({'value': n}),
       ),
@@ -65,6 +72,7 @@ class QuestionInput extends StatelessWidget {
       ),
       ThumbsConfig() => _ThumbsInput(
         theme: theme,
+        labels: labels,
         value: picked is String ? picked : null,
         onPick: (v) => onChanged({'value': v}),
       ),
@@ -79,6 +87,7 @@ class QuestionInput extends StatelessWidget {
         placeholder: placeholder,
         maxLength: maxLength,
         theme: theme,
+        rtl: labels.isRightToLeft,
         autofocus: autofocus,
         // The answer is the trimmed text; empty text is no answer.
         onText: (t) => onChanged(t.trim().isEmpty ? null : {'text': t.trim()}),
@@ -234,6 +243,7 @@ class _ScaleInput extends StatelessWidget {
     required this.minLabel,
     required this.maxLabel,
     required this.theme,
+    required this.rtl,
     required this.value,
     required this.onPick,
   });
@@ -241,6 +251,7 @@ class _ScaleInput extends StatelessWidget {
   final int min, max;
   final String? minLabel, maxLabel;
   final SurveyTheme theme;
+  final bool rtl;
   final num? value;
   final ValueChanged<int> onPick;
 
@@ -320,7 +331,8 @@ class _ScaleInput extends StatelessWidget {
                       child: Text(
                         maxLabel ?? '',
                         maxLines: 2,
-                        textAlign: TextAlign.right,
+                        // The end of the row: the left side when the card is right to left.
+                        textAlign: rtl ? TextAlign.left : TextAlign.right,
                         style: surveyFont(theme, 13, color: theme.secondaryText),
                       ),
                     ),
@@ -337,10 +349,17 @@ class _ScaleInput extends StatelessWidget {
 // ── Stars (CSAT_STAR) ───────────────────────────────────────────────────────────
 
 class _StarsInput extends StatelessWidget {
-  const _StarsInput({required this.count, required this.theme, required this.value, required this.onPick});
+  const _StarsInput({
+    required this.count,
+    required this.theme,
+    required this.labels,
+    required this.value,
+    required this.onPick,
+  });
 
   final int count;
   final SurveyTheme theme;
+  final SurveyLabels labels;
   final num? value;
   final ValueChanged<int> onPick;
 
@@ -359,7 +378,7 @@ class _StarsInput extends StatelessWidget {
               Semantics(
                 button: true,
                 selected: value == n,
-                label: '$n star${n == 1 ? '' : 's'}',
+                label: labels.rating(n, total),
                 excludeSemantics: true,
                 onTap: () => onPick(n),
                 child: GestureDetector(
@@ -492,9 +511,10 @@ class _EmojiInput extends StatelessWidget {
 // ── Thumbs ──────────────────────────────────────────────────────────────────────
 
 class _ThumbsInput extends StatelessWidget {
-  const _ThumbsInput({required this.theme, required this.value, required this.onPick});
+  const _ThumbsInput({required this.theme, required this.labels, required this.value, required this.onPick});
 
   final SurveyTheme theme;
+  final SurveyLabels labels;
   final String? value;
   final ValueChanged<String> onPick;
 
@@ -514,7 +534,9 @@ class _ThumbsInput extends StatelessWidget {
         ),
       ),
     );
-    return Row(children: [side('up', '👍', 'Thumbs up'), const SizedBox(width: 16), side('down', '👎', 'Thumbs down')]);
+    return Row(
+      children: [side('up', '👍', labels.thumbsUp), const SizedBox(width: 16), side('down', '👎', labels.thumbsDown)],
+    );
   }
 }
 
@@ -624,6 +646,7 @@ class _OpenTextInput extends StatefulWidget {
     required this.placeholder,
     required this.maxLength,
     required this.theme,
+    required this.rtl,
     required this.autofocus,
     required this.onText,
   });
@@ -631,6 +654,7 @@ class _OpenTextInput extends StatefulWidget {
   final String? placeholder;
   final int? maxLength;
   final SurveyTheme theme;
+  final bool rtl;
   final bool autofocus;
   final ValueChanged<String> onText;
 
@@ -679,7 +703,7 @@ class _OpenTextInputState extends State<_OpenTextInput> {
             padding: const EdgeInsets.only(top: 6),
             child: Text(
               '${_controller.text.characters.length}/${widget.maxLength}',
-              textAlign: TextAlign.right,
+              textAlign: widget.rtl ? TextAlign.left : TextAlign.right,
               style: surveyFont(theme, 13, color: theme.secondaryText),
             ),
           ),

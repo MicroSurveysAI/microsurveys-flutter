@@ -122,7 +122,7 @@ void main() {
     final h = await open(tester, survey);
     expect(find.text('1 of 3'), findsOneWidget);
     expect(find.text('Prompt a'), findsOneWidget, reason: 'sorted by order');
-    await tester.tap(find.bySemanticsLabel('4 stars'));
+    await tester.tap(find.bySemanticsLabel('Rating 4 of 5'));
     await tester.pump();
     await tester.tap(find.bySemanticsLabel('Next'));
     await tester.pumpAndSettle();

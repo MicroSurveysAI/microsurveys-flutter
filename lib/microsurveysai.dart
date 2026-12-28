@@ -20,9 +20,12 @@ export 'src/engine/models.dart'
         OpenTextConfig,
         Trigger,
         TriggerType,
-        TriggerStep;
+        TriggerStep,
+        SurveyTranslation,
+        QuestionTranslation;
 export 'src/microsurveys.dart' show MicroSurveys;
 export 'src/runtime/client.dart' show SurveyResult, SurveyAnswer;
 export 'src/ui/micro_survey.dart' show MicroSurvey;
 export 'src/ui/microsurveys_ui.dart' show MicroSurveysUI, surveyFromJson;
+export 'src/ui/survey_language.dart' show SurveyLabels, LocalizedSurvey, SurveyLocalization;
 export 'src/version.dart' show sdkVersion;

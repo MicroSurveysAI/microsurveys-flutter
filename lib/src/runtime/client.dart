@@ -6,6 +6,7 @@ import 'dart:async';
 
 import '../engine/models.dart';
 import '../engine/trigger_engine.dart';
+import '../ui/survey_language.dart';
 import '../version.dart';
 import 'api_client.dart';
 import 'debug.dart';
@@ -77,8 +78,12 @@ class ActiveSurvey {
   final _Presentation _presentation;
   final MicroSurveysClient _client;
 
-  /// The survey.
+  /// The survey, as configured.
   Survey get survey => _presentation.survey;
+
+  /// The survey in the language picked for this user, with the card's words to match. Show this
+  /// one: its language is what the impression and response report.
+  LocalizedSurvey get localized => _presentation.localized;
 
   /// The trigger that fired; null for an inline survey.
   Trigger? get trigger => _presentation.trigger;
@@ -92,9 +97,10 @@ class ActiveSurvey {
 }
 
 class _Presentation {
-  _Presentation(this.survey, this.trigger, this.identity, this.presentedAt) : impressionId = uuid();
+  _Presentation(this.survey, this.trigger, this.identity, this.presentedAt, this.localized) : impressionId = uuid();
 
   final Survey survey;
+  final LocalizedSurvey localized;
   final Trigger? trigger;
   final Identity identity;
   final String impressionId;
@@ -108,6 +114,9 @@ class MicroSurveysClient {
   /// Creates a client. [storage] must already hold its data. [platform] is "ios" or "android".
   /// [canPresent] says whether a survey could go on screen right now; when it returns false a
   /// triggered survey is reported as `not_presentable` instead of being handed to the listeners.
+  /// [locale] is the `locale` sent with results; [preferredLanguages] the user's languages, most
+  /// preferred first, that pick a survey's language (default: just [locale]); [appLanguage] the
+  /// language the app itself runs in, when known.
   MicroSurveysClient({
     required String apiKey,
     required this.platform,
@@ -117,6 +126,8 @@ class MicroSurveysClient {
     this.osVersion,
     this.appVersion,
     String? Function()? locale,
+    List<String> Function()? preferredLanguages,
+    String? Function()? appLanguage,
     this.refreshOnForeground = true,
     this.configTtl = defaultConfigTtl,
     bool Function()? canPresent,
@@ -124,6 +135,8 @@ class MicroSurveysClient {
   }) : _now = now ?? DateTime.now,
        _canPresent = canPresent,
        _locale = locale ?? _noLocale,
+       _preferredLanguages = preferredLanguages,
+       _appLanguage = appLanguage ?? _noLocale,
        _configStore = ConfigStore(storage),
        _identityStore = IdentityStore(storage),
        _stateStore = TriggerStateStore(storage) {
@@ -159,6 +172,8 @@ class MicroSurveysClient {
   final DateTime Function() _now;
   final bool Function()? _canPresent;
   final String? Function() _locale;
+  final List<String> Function()? _preferredLanguages;
+  final String? Function() _appLanguage;
   final ConfigStore _configStore;
   final IdentityStore _identityStore;
   final TriggerStateStore _stateStore;
@@ -420,6 +435,9 @@ class MicroSurveysClient {
 
   // ── Presentation ──────────────────────────────────────────────────────────────
 
+  /// The user's languages, most preferred first.
+  List<String> get preferredLanguages => _preferredLanguages?.call() ?? [?_locale()];
+
   /// Calls [listener] with each auto-triggered survey. If one is already active, the listener gets
   /// it at once. Returns a function that removes it.
   void Function() onPresent(void Function(ActiveSurvey survey) listener) {
@@ -443,7 +461,14 @@ class MicroSurveysClient {
       return;
     }
     _handleDecision(Decision(surveyId: survey.id, triggerId: trigger.id, reason: DecisionReason.shown));
-    final presentation = _active = _Presentation(survey, trigger, identity, _now());
+    // The language is picked once for this showing, so what's shown and what's reported agree.
+    final presentation = _active = _Presentation(
+      survey,
+      trigger,
+      identity,
+      _now(),
+      survey.localized(preferredLanguages),
+    );
     for (final listener in List.of(_presentListeners)) {
       listener(ActiveSurvey._(presentation, this));
     }
@@ -451,8 +476,10 @@ class MicroSurveysClient {
 
   /// An inline survey: no trigger, no gate, and not "the" active survey. Call `shown` when it
   /// appears and `close` with its outcome.
-  ActiveSurvey presentInline(Survey survey) =>
-      ActiveSurvey._(_Presentation(survey, null, _identityStore.snapshot(), _now()), this);
+  ActiveSurvey presentInline(Survey survey) => ActiveSurvey._(
+    _Presentation(survey, null, _identityStore.snapshot(), _now(), survey.localized(preferredLanguages)),
+    this,
+  );
 
   void _markShown(_Presentation p) {
     if (p.impression != null || p.closed) return;
@@ -474,7 +501,7 @@ class MicroSurveysClient {
     'endUserId': p.identity.endUserId,
     'shownAt': isoString(shownAt),
     'dismissed': dismissed,
-    'context': _deviceContext(),
+    'context': {..._deviceContext(), 'surveyLanguage': ?p.localized.language},
   };
 
   void _recordOutcome(_Presentation p, SurveyResult result) {
@@ -510,6 +537,7 @@ class MicroSurveysClient {
     'appVersion': ?appVersion,
     'osVersion': ?osVersion,
     'locale': ?_locale(),
+    'appLanguage': ?_appLanguage(),
   };
 
   /// The device context plus which SDK sent it, for event signals and the live debugger.

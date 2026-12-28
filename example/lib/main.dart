@@ -3,6 +3,8 @@
 //
 // Scripted screenshots:
 //   flutter run --dart-define=PRESENT=<row> [--dart-define=POSITION=center] [--dart-define=STYLE=default]
+// `--dart-define=MS_LOCALE=<tag>` (e.g. `ar` or `pt-BR`) stands in for the user's languages, as the
+// SDK's setLocale does; the "Languages" row is translated into both.
 //
 // Live, against a MicroSurveys project (never commit a key):
 //   flutter run --dart-define=MS_API_KEY=ms_test_… [--dart-define=MS_BASE_URL=…] [--dart-define=MS_USER=…] [--dart-define=MS_EVENT=…]
@@ -21,6 +23,7 @@ const String _baseUrl = String.fromEnvironment('MS_BASE_URL', defaultValue: 'htt
 const String _user = String.fromEnvironment('MS_USER');
 const String _inlineSurvey = String.fromEnvironment('MS_INLINE');
 const String _extraEvent = String.fromEnvironment('MS_EVENT');
+const String _locale = String.fromEnvironment('MS_LOCALE');
 
 /// The real SDK, only when a key was passed at run time.
 final MicroSurveys? ms = _apiKey.isEmpty ? null : MicroSurveys(apiKey: _apiKey, baseUrl: _baseUrl);
@@ -28,6 +31,7 @@ final MicroSurveys? ms = _apiKey.isEmpty ? null : MicroSurveys(apiKey: _apiKey, 
 void main() {
   if (ms case final ms?) {
     if (_user.isNotEmpty) ms.setUser(_user, {'plan': 'pro'});
+    if (_locale.isNotEmpty) ms.setLocale(_locale);
     ms.start();
   }
   runApp(const ExampleApp());
@@ -80,7 +84,12 @@ class _DemoScreenState extends State<DemoScreen> {
 
   Future<void> _present(int row) async {
     if (row >= demoSurveys.length) return;
-    final result = await MicroSurveysUI.present(context, demoSurveys[row].survey, theme: _theme);
+    final result = await MicroSurveysUI.present(
+      context,
+      demoSurveys[row].survey,
+      theme: _theme,
+      preferredLanguages: _locale.isEmpty ? null : [_locale],
+    );
     if (!mounted) return;
     setState(() {
       _lastResult = result == null

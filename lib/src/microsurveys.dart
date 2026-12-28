@@ -24,6 +24,7 @@ import 'runtime/storage.dart';
 import 'runtime/transport.dart';
 import 'ui/font_loader.dart';
 import 'ui/microsurveys_ui.dart';
+import 'ui/survey_language.dart';
 
 /// In-app micro-surveys. Create one when the app starts, call [start], and [track] the events your
 /// surveys trigger on. Published surveys then show over the app on their own.
@@ -103,7 +104,9 @@ class MicroSurveys {
       transport: transport,
       osVersion: osVersion(),
       appVersion: appVersion ?? await _readAppVersion(),
-      locale: () => WidgetsBinding.instance.platformDispatcher.locale.toLanguageTag(),
+      locale: () => preferredLanguages.firstOrNull,
+      preferredLanguages: () => preferredLanguages,
+      appLanguage: () => normalizeLanguage(_localeOverride),
       refreshOnForeground: refreshOnForeground,
       canPresent: _canPresent,
     );
@@ -189,6 +192,25 @@ class MicroSurveys {
     ),
   );
 
+  // ── Language ──────────────────────────────────────────────────────────────────
+
+  String? _localeOverride;
+
+  /// The language surveys are shown in when the app picks it itself (an in-app language setting):
+  /// a BCP 47 tag such as `'pt-BR'`. Null (or blank) goes back to the device's languages. Only
+  /// surveys you added languages to in the dashboard change; the rest show as written.
+  void setLocale(String? tag) {
+    final trimmed = tag?.trim();
+    _localeOverride = trimmed == null || trimmed.isEmpty ? null : trimmed;
+  }
+
+  /// The user's languages, most preferred first: the [setLocale] value, else the device's list.
+  @visibleForTesting
+  List<String> get preferredLanguages => switch (_localeOverride) {
+    final tag? => [tag],
+    null => deviceLanguages(),
+  };
+
   // ── Presentation ──────────────────────────────────────────────────────────────
 
   /// The Google font picked in the dashboard, if any.
@@ -272,9 +294,11 @@ class MicroSurveys {
         return;
       }
       msLog("presenting '${active.survey.name}'");
+      final localized = active.localized;
       final closed = pushSurvey(
         navigator,
-        active.survey,
+        localized.survey,
+        labels: localized.labels,
         theme: _client?.theme,
         fontFamily: _fonts.loaded(_font),
         onResult: (result) {

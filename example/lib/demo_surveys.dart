@@ -4,14 +4,23 @@
 import 'package:microsurveysai/microsurveysai.dart';
 
 class DemoSurvey {
-  const DemoSurvey(this.title, this.subtitle, this.questions, {this.dismissible = true});
+  const DemoSurvey(this.title, this.subtitle, this.questions, {this.dismissible = true}) : json = null;
+
+  /// A survey written as config JSON (e.g. with `sourceLanguage` and `translations`).
+  const DemoSurvey.json(this.title, this.subtitle, Map<String, Object?> this.json)
+    : questions = const [],
+      dismissible = true;
 
   final String title;
   final String subtitle;
   final List<Question> questions;
   final bool dismissible;
+  final Map<String, Object?>? json;
 
-  Survey get survey => Survey(id: 'demo', name: title, questions: questions, dismissible: dismissible);
+  Survey get survey => switch (json) {
+    final json? => surveyFromJson({'id': 'demo', 'name': title, ...json})!,
+    null => Survey(id: 'demo', name: title, questions: questions, dismissible: dismissible),
+  };
 }
 
 Question _q(String id, int order, QuestionType type, String prompt, bool required, QuestionConfig config) =>
@@ -108,4 +117,62 @@ final List<DemoSurvey> demoSurveys = [
     _q('q4', 3, QuestionType.openText, 'Anything else?', false, const OpenTextConfig()),
   ]),
   DemoSurvey('Required NPS', 'No close button; back is blocked', [_nps], dismissible: false),
+  // Written in English with Brazilian Portuguese and Arabic added. Run with
+  // `--dart-define=MS_LOCALE=pt-BR` or `MS_LOCALE=ar` (or set the phone's language) to see it
+  // translated; Arabic is right to left.
+  const DemoSurvey.json('Languages', 'English + Portuguese + Arabic', _languages),
 ];
+
+const Map<String, Object?> _languages = {
+  'questions': [
+    {
+      'id': 'q1',
+      'order': 0,
+      'type': 'CES',
+      'prompt': 'How easy was it to check out today?',
+      'required': true,
+      'config': {'min': 1, 'max': 7, 'minLabel': 'Very difficult', 'maxLabel': 'Very easy'},
+    },
+    {
+      'id': 'q2',
+      'order': 1,
+      'type': 'SINGLE_CHOICE',
+      'prompt': 'Who are the plants for?',
+      'required': true,
+      'config': {
+        'options': [
+          {'value': 'me', 'label': 'Me'},
+          {'value': 'gift', 'label': 'A gift'},
+          {'value': 'office', 'label': 'My office'},
+        ],
+      },
+    },
+  ],
+  'sourceLanguage': 'en',
+  'translations': {
+    'pt-BR': {
+      'successMessage': 'Obrigado por ajudar a Juniper a crescer!',
+      'questions': {
+        'q1': {
+          'prompt': 'Quão fácil foi finalizar a compra hoje?',
+          'minLabel': 'Muito difícil',
+          'maxLabel': 'Muito fácil',
+        },
+        'q2': {
+          'prompt': 'Para quem são as plantas?',
+          'options': {'me': 'Para mim', 'gift': 'Um presente', 'office': 'Meu escritório'},
+        },
+      },
+    },
+    'ar': {
+      'successMessage': 'شكرًا لمساعدتك جونيبر على النمو!',
+      'questions': {
+        'q1': {'prompt': 'ما مدى سهولة إتمام الشراء اليوم؟', 'minLabel': 'صعب جدًا', 'maxLabel': 'سهل جدًا'},
+        'q2': {
+          'prompt': 'لمن هذه النباتات؟',
+          'options': {'me': 'لي', 'gift': 'هدية', 'office': 'لمكتبي'},
+        },
+      },
+    },
+  },
+};

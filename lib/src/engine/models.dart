@@ -253,6 +253,8 @@ class Survey {
     this.successMessage,
     this.successPace,
     this.platforms,
+    this.sourceLanguage,
+    this.translations,
   });
 
   /// Stable id.
@@ -296,6 +298,46 @@ class Survey {
 
   /// Platforms it auto-shows on. Empty or null means all.
   final List<String>? platforms;
+
+  /// The language the survey is written in (BCP 47), when known. Sets the card's own words when
+  /// no translation is shown.
+  final String? sourceLanguage;
+
+  /// The survey's text in extra languages, keyed by language tag; null when there are none.
+  final Map<String, SurveyTranslation>? translations;
+}
+
+/// One question's translated text. Any field may be missing: it then shows as written.
+class QuestionTranslation {
+  /// Creates a question translation.
+  const QuestionTranslation({this.prompt, this.minLabel, this.maxLabel, this.placeholder, this.options});
+
+  /// The question text.
+  final String? prompt;
+
+  /// Text under the lowest end of a scale.
+  final String? minLabel;
+
+  /// Text under the highest end of a scale.
+  final String? maxLabel;
+
+  /// Hint text in an empty text field.
+  final String? placeholder;
+
+  /// Option `value` → translated label. Values themselves never change.
+  final Map<String, String>? options;
+}
+
+/// A survey's text in one extra language.
+class SurveyTranslation {
+  /// Creates a survey translation.
+  const SurveyTranslation({this.successMessage, this.questions});
+
+  /// The thank-you text.
+  final String? successMessage;
+
+  /// Question id → its translated text.
+  final Map<String, QuestionTranslation>? questions;
 }
 
 /// The parsed `/api/sdk/config` response.
@@ -440,6 +482,45 @@ Trigger? _trigger(JsonMap raw) {
   );
 }
 
+Map<String, String>? _stringMap(Object? value) {
+  if (value is! Map) return null;
+  return {
+    for (final e in value.entries)
+      if (e.key is String && e.value is String) e.key as String: e.value as String,
+  };
+}
+
+QuestionTranslation _questionTranslation(JsonMap raw) => QuestionTranslation(
+  prompt: _string(raw['prompt']),
+  minLabel: _string(raw['minLabel']),
+  maxLabel: _string(raw['maxLabel']),
+  placeholder: _string(raw['placeholder']),
+  options: _stringMap(raw['options']),
+);
+
+/// `translations`, parsed leniently: a malformed language or field is dropped instead of failing
+/// the survey (which would stop it showing at all).
+Map<String, SurveyTranslation>? _translations(Object? value) {
+  if (value is! Map) return null;
+  final out = <String, SurveyTranslation>{};
+  for (final e in value.entries) {
+    final lang = e.key, raw = e.value;
+    if (lang is! String || raw is! Map) continue;
+    final t = raw.cast<String, Object?>();
+    final rawQuestions = t['questions'];
+    out[lang] = SurveyTranslation(
+      successMessage: _string(t['successMessage']),
+      questions: rawQuestions is Map
+          ? {
+              for (final q in rawQuestions.entries)
+                if (q.key is String && q.value is Map) q.key as String: _questionTranslation(_object(q.value)),
+            }
+          : null,
+    );
+  }
+  return out;
+}
+
 Survey? _survey(JsonMap raw) {
   final id = _string(raw['id']);
   final name = _string(raw['name']);
@@ -476,6 +557,8 @@ Survey? _survey(JsonMap raw) {
     successMessage: _string(raw['successMessage']),
     successPace: pace == 'slow' || pace == 'fast' ? pace as String : null,
     platforms: platforms is List ? platforms.whereType<String>().toList() : null,
+    sourceLanguage: _string(raw['sourceLanguage']),
+    translations: _translations(raw['translations']),
   );
 }
 

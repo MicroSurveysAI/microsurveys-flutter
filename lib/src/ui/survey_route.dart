@@ -11,6 +11,7 @@ import '../engine/models.dart';
 import '../runtime/client.dart';
 import 'chrome.dart';
 import 'survey_card.dart';
+import 'survey_language.dart';
 import 'survey_theme.dart';
 
 /// A modal route showing one survey. Completes when the survey has animated away.
@@ -22,10 +23,14 @@ class SurveyRoute extends PopupRoute<void> {
     required this.chrome,
     required this.onResult,
     this.fontFamily,
+    this.labels = SurveyLabels.english,
   });
 
-  /// The survey.
+  /// The survey (already in the language it's shown in).
   final Survey survey;
+
+  /// The card's own words and direction.
+  final SurveyLabels labels;
 
   /// The dashboard theme's raw keys.
   final JsonMap? project;
@@ -149,6 +154,7 @@ class _SurveyPresentationState extends State<_SurveyPresentation> with SingleTic
     final card = SurveyCard(
       key: _card,
       survey: _survey,
+      labels: route.labels,
       theme: theme,
       chrome: chrome,
       variant: isSheet ? CardVariant.sheet : CardVariant.dialog,

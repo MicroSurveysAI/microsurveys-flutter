@@ -19,7 +19,7 @@ or in `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  microsurveysai: ^0.1.2
+  microsurveysai: ^0.1.3
 ```
 
 ## Quick start
@@ -76,6 +76,31 @@ and your brand theme. The SDK caches the config on device, matches every event a
 triggers, and shows the survey as a bottom sheet or a centered card when the user is eligible.
 Answers given offline are kept and sent when the app is back online.
 
+## Languages
+
+A survey shows in the user's language when you've added that language to it in the dashboard;
+otherwise it shows as written. The SDK compares the device's languages
+(`PlatformDispatcher.locales`) with the survey's and picks the closest match: `pt-PT` gets a
+`pt-BR` translation when there's no `pt-PT`. Only the text changes: answers carry the same values
+in every language.
+
+The card's own words ("Submit", "Next", "1 of 3", screen-reader labels, the default thank-you)
+follow the language the survey is shown in, in 21 languages, falling back to English. Arabic and
+Hebrew lay out right to left; every other language lays out left to right, even in a
+right-to-left app. A survey whose language isn't known (no languages set up for it) keeps your
+app's direction.
+
+If your app has its own in-app language setting, tell the SDK:
+
+```dart
+ms.setLocale('pt-BR'); // null goes back to the device's languages
+```
+
+Impressions and responses report the language the survey was shown in (`surveyLanguage`) and the
+`setLocale` value (`appLanguage`), so the dashboard can show which languages your users have. To
+present a survey yourself in a given language, pass `preferredLanguages:` to
+`MicroSurveysUI.present`.
+
 ## Testing your setup
 
 - Add your user id as a **test device** in the dashboard, then open **Events → Live debugger** to
@@ -92,7 +117,8 @@ Answers given offline are kept and sent when the app is back online.
 - **Dashboard:** https://console.microsurveys.ai
 
 The `example/` app shows every question type without a backend; pass
-`--dart-define=MS_API_KEY=ms_test_…` to run it against your project.
+`--dart-define=MS_API_KEY=ms_test_…` to run it against your project, and
+`--dart-define=MS_LOCALE=ar` (or `pt-BR`) to see its "Languages" survey translated.
 
 ---
 

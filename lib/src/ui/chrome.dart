@@ -35,7 +35,13 @@ class SurveyChrome {
 /// The survey's close button.
 class SurveyCloseButton extends StatefulWidget {
   /// Creates a button.
-  const SurveyCloseButton({super.key, required this.theme, required this.chrome, required this.onPressed});
+  const SurveyCloseButton({
+    super.key,
+    required this.theme,
+    required this.chrome,
+    required this.onPressed,
+    this.label = 'Close survey',
+  });
 
   /// The look.
   final SurveyTheme theme;
@@ -45,6 +51,9 @@ class SurveyCloseButton extends StatefulWidget {
 
   /// Tap handler.
   final VoidCallback onPressed;
+
+  /// Screen-reader label, in the language the survey is shown in.
+  final String label;
 
   @override
   State<SurveyCloseButton> createState() => _SurveyCloseButtonState();
@@ -86,7 +95,7 @@ class _SurveyCloseButtonState extends State<SurveyCloseButton> {
     }
     return Semantics(
       button: true,
-      label: 'Close survey',
+      label: widget.label,
       excludeSemantics: true,
       onTap: widget.onPressed,
       child: GestureDetector(
